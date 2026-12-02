@@ -1,0 +1,78 @@
+[
+  {
+    "apiVersion": "backup.example.com/v1alpha1",
+    "kind": "BackupPolicy",
+    "metadata": {
+      "name": "nightly-db",
+      "namespace": "prod-data",
+      "uid": "0d1f5b1e-1111-4a01-9a10-000000000001"
+    },
+    "spec": {
+      "schedule": {"cron": "0 2 * * *"},
+      "retention": {"days": 14},
+      "target": {"pvc": "backup-store"},
+      "selector": {"app": "postgres"}
+    }
+  },
+  {
+    "apiVersion": "backup.example.com/v1alpha1",
+    "kind": "BackupPolicy",
+    "metadata": {
+      "name": "weekly-archive",
+      "namespace": "prod-data",
+      "uid": "0d1f5b1e-1111-4a01-9a10-000000000002"
+    },
+    "spec": {
+      "schedule": {"cron": "0 3 * * 0"},
+      "retention": {"days": 90, "legacyDays": 90},
+      "target": {"pvc": "archive-store"},
+      "selector": {"app": "audit-log"}
+    }
+  },
+  {
+    "apiVersion": "backup.example.com/v1alpha1",
+    "kind": "BackupPolicy",
+    "metadata": {
+      "name": "tenant-config",
+      "namespace": "prod-tenant",
+      "uid": "0d1f5b1e-1111-4a01-9a10-000000000003"
+    },
+    "spec": {
+      "schedule": {"cron": "*/30 * * * *"},
+      "retention": {"days": 7},
+      "target": {"pvc": "tenant-store"},
+      "selector": {"app": "tenant-config"}
+    }
+  },
+  {
+    "apiVersion": "backup.example.com/v1alpha1",
+    "kind": "BackupPolicy",
+    "metadata": {
+      "name": "legacy-fileserver",
+      "namespace": "ops",
+      "uid": "0d1f5b1e-1111-4a01-9a10-000000000004"
+    },
+    "spec": {
+      "schedule": {"cron": "0 1 * * *"},
+      "retention": {"days": 30},
+      "storage": {"legacyVolume": "nfs-legacy"},
+      "target": {"pvc": "nfs-legacy"},
+      "selector": {"app": "fileserver"}
+    }
+  },
+  {
+    "apiVersion": "backup.example.com/v1alpha1",
+    "kind": "BackupPolicy",
+    "metadata": {
+      "name": "ci-cache",
+      "namespace": "ci",
+      "uid": "0d1f5b1e-1111-4a01-9a10-000000000005"
+    },
+    "spec": {
+      "schedule": {"cron": "0 */6 * * *"},
+      "retention": {"days": 3},
+      "target": {"pvc": "ci-cache-store"},
+      "selector": {"app": "build-cache"}
+    }
+  }
+]

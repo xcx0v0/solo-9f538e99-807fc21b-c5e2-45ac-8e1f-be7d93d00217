@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CRD 转换兼容性预检</title>
+  <link rel="stylesheet" href="{{ url_for('static', path='/style.css') }}">
+</head>
+<body>
+  <main class="page">
+    <header class="masthead">
+      <div>
+        <p class="eyebrow">平台组 · Kubernetes 升级前置检查</p>
+        <h1>CRD 转换兼容性预检</h1>
+        <p class="lede">
+          向已配置的 webhook 发送 <code>ConversionReview</code> v1，逐批核对转换结果，
+          在有限回调次数内找出不能直接转换、需要先改的旧策略。
+        </p>
+      </div>
+    </header>
+
+    {% if error %}
+    <div class="alert" role="alert">
+      <strong>输入有误：</strong>{{ error }}
+    </div>
+    {% endif %}
+
+    <form method="post" action="/convert-check" class="card" id="probe-form">
+      <div class="grid-two">
+        <label class="field">
+          <span class="field-label">目标 apiVersion</span>
+          <input type="text" name="target_api_version" required
+                 value="{{ (submitted.target_api_version if submitted else target_api_version) }}"
+                 placeholder="backup.example.com/v2" autocomplete="off" spellcheck="false">
+          <span class="hint">转换后应得到的 <code>group/version</code></span>
+        </label>
+        <label class="field">
+          <span class="field-label">回调次数上限</span>
+          <input type="number" name="max_requests" min="1" max="{{ budget_cap }}" required
+                 value="{{ (submitted.max_requests if submitted else budget) }}">
+          <span class="hint">每发一次 ConversionReview 占 1 次，上限 {{ budget_cap }}</span>
+        </label>
+      </div>
+
+      <div class="config-row">
+        <span class="config-label">Webhook</span>
+        <code class="config-value">{{ webhook_url }}</code>
+        <span class="hint">由服务端环境变量 <code>WEBHOOK_URL</code> 配置，页面不可改</span>
+      </div>
+
+      <label class="field">
+        <span class="field-label">资源 JSON <span class="counter" id="object-counter">0 / {{ max_objects }}</span></span>
+        <textarea name="objects" id="objects" rows="16" required spellcheck="false"
+                  placeholder='粘贴 1～{{ max_objects }} 个资源 JSON：可以是 JSON 数组、单个对象，或每行一个对象'>{{ submitted.objects if submitted else sample_batch }}</textarea>
+        <span class="hint">支持 JSON 数组、单个对象、逐行对象；同一批中对象身份不能重复。</span>
+      </label>
+
+      <div class="actions">
+        <button type="submit" class="primary" id="submit-button">开始预检</button>
+        <button type="button" class="ghost" data-sample="legacy">样例：含旧策略</button>
+        <button type="button" class="ghost" data-sample="healthy">样例：全部可转换</button>
+        <button type="button" class="ghost" data-sample="reorder">样例：回包错序</button>
+        <span class="actions-note" id="form-status"></span>
+      </div>
+    </form>
+
+    <section class="card rules">
+      <h2>判定口径</h2>
+      <ul>
+        <li>首批整批发给 webhook；响应必须 UID 匹配，且转换结果的数量、顺序、资源身份和目标版本全部一致。</li>
+        <li>整批被拒后在剩余预算内二分复查；只有<strong>单对象请求收到明确拒绝</strong>才判为不兼容。</li>
+        <li>超时、无效回包、非 200 响应或预算用尽，缺少证据的对象一律记为<strong>待核实</strong>。</li>
+      </ul>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      const textarea = document.getElementById('objects');
+      const counter = document.getElementById('object-counter');
+      const maxObjects = {{ max_objects }};
+      const samples = {{ samples | tojson }};
+      const form = document.getElementById('probe-form');
+      const status = document.getElementById('form-status');
+      const submit = document.getElementById('submit-button');
+
+      function countObjects() {
+        const text = textarea.value.trim();
+        if (!text) return 0;
+        try {
+          const parsed = JSON.parse(text);
+          return Array.isArray(parsed) ? parsed.length : 1;
+        } catch (err) { /* fall through: several concatenated objects */ }
+        // Count top-level {...} or [...] blocks, ignoring braces inside strings.
+        let count = 0, depth = 0, inString = false, escaped = false, sawValue = false;
+        for (let i = 0; i < text.length; i++) {
+          const ch = text[i];
+          if (inString) {
+            if (escaped) escaped = false;
+            else if (ch === '\\') escaped = true;
+            else if (ch === '"') inString = false;
+            continue;
+          }
+          if (ch === '"') { inString = true; continue; }
+          if (ch === '{' || ch === '[') { depth++; sawValue = true; }
+          else if (ch === '}' || ch === ']') {
+            depth--;
+            if (depth === 0 && sawValue) { count++; sawValue = false; }
+            if (depth < 0) return -1;
+          }
+        }
+        return depth === 0 && !inString ? count : -1;
+      }
+
+      function refresh() {
+        const n = countObjects();
+        if (n < 0) {
+          counter.textContent = '解析失败';
+          counter.classList.add('bad');
+          return;
+        }
+        counter.textContent = n + ' / ' + maxObjects;
+        counter.classList.toggle('bad', n > maxObjects);
+      }
+
+      textarea.addEventListener('input', refresh);
+      document.querySelectorAll('[data-sample]').forEach(function (button) {
+        button.addEventListener('click', function () {
+          const text = samples[button.dataset.sample];
+          if (text) {
+            textarea.value = text;
+            refresh();
+          }
+        });
+      });
+      form.addEventListener('submit', function () {
+        submit.disabled = true;
+        status.textContent = '正在逐个分组发送 ConversionReview，请稍候…';
+      });
+      refresh();
+    })();
+  </script>
+</body>
+</html>

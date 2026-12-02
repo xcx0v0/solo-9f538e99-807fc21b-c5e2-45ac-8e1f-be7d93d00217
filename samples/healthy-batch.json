@@ -1,0 +1,32 @@
+[
+  {
+    "apiVersion": "backup.example.com/v1alpha1",
+    "kind": "BackupPolicy",
+    "metadata": {
+      "name": "nightly-db",
+      "namespace": "prod-data",
+      "uid": "0d1f5b1e-2222-4a02-9a10-000000000001"
+    },
+    "spec": {
+      "schedule": {"cron": "0 2 * * *"},
+      "retention": {"days": 14},
+      "target": {"pvc": "backup-store"},
+      "selector": {"app": "postgres"}
+    }
+  },
+  {
+    "apiVersion": "backup.example.com/v1alpha1",
+    "kind": "BackupPolicy",
+    "metadata": {
+      "name": "tenant-config",
+      "namespace": "prod-tenant",
+      "uid": "0d1f5b1e-2222-4a02-9a10-000000000003"
+    },
+    "spec": {
+      "schedule": {"cron": "*/30 * * * *"},
+      "retention": {"days": 7},
+      "target": {"pvc": "tenant-store"},
+      "selector": {"app": "tenant-config"}
+    }
+  }
+]

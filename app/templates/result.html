@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>预检结果 · CRD 转换兼容性预检</title>
+  <link rel="stylesheet" href="{{ url_for('static', path='/style.css') }}">
+</head>
+<body>
+  <main class="page">
+    <header class="masthead">
+      <div>
+        <p class="eyebrow">平台组 · Kubernetes 升级前置检查</p>
+        <h1>预检结果</h1>
+        <p class="lede">
+          目标版本 <code>{{ report.target_api_version }}</code> ·
+          实发 <strong id="requests-used">{{ report.requests_used }}</strong> / {{ report.max_requests }} 次 ·
+          Webhook <code>{{ webhook_url }}</code>
+          {% if report.budget_exhausted %}<span class="pill warn">预算已用尽</span>{% endif %}
+        </p>
+      </div>
+      <a class="back" href="/">← 返回重新提交</a>
+    </header>
+
+    <section class="summary" aria-label="结论汇总">
+      <div class="stat ok">
+        <span class="stat-value">{{ report.summary().compatible }}</span>
+        <span class="stat-label">可转换</span>
+      </div>
+      <div class="stat bad">
+        <span class="stat-value">{{ report.summary().incompatible }}</span>
+        <span class="stat-label">不兼容（需先改）</span>
+      </div>
+      <div class="stat unknown">
+        <span class="stat-value">{{ report.summary().unverified }}</span>
+        <span class="stat-label">待核实</span>
+      </div>
+      <div class="stat neutral">
+        <span class="stat-value">{{ report.requests_used }}</span>
+        <span class="stat-label">实发 Webhook 次数</span>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>首批结果</h2>
+      <dl class="batch-meta">
+        <div><dt>请求 UID</dt><dd><code>{{ report.batch_uid or '—' }}</code></dd></div>
+        <div><dt>首批结论</dt><dd>
+          {% if report.batch_outcome == 'accepted' %}<span class="tag ok">转换通过</span>
+          {% elif report.batch_outcome == 'rejected' %}<span class="tag bad">整批被拒，已分组复查</span>
+          {% elif report.batch_outcome == 'invalid' %}<span class="tag unknown">无效回包，未采信</span>
+          {% elif report.batch_outcome == 'error' %}<span class="tag unknown">请求失败，未采信</span>
+          {% else %}<span class="tag muted">未发送</span>{% endif %}
+        </dd></div>
+        <div class="wide"><dt>原因</dt><dd>{{ report.batch_reason or '—' }}</dd></div>
+      </dl>
+    </section>
+
+    <section class="card">
+      <h2>逐项结论</h2>
+      <table class="objects">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>资源</th>
+            <th>原 apiVersion</th>
+            <th>结论</th>
+            <th>原因</th>
+            <th>依据请求</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for finding in report.objects %}
+          <tr class="row-{{ finding.status }}">
+            <td class="num">{{ finding.candidate.index }}</td>
+            <td>
+              <span class="kind">{{ finding.candidate.kind }}</span>
+              <span class="name">{{ finding.candidate.namespace or '-' }}/{{ finding.candidate.name }}</span>
+            </td>
+            <td><code>{{ finding.candidate.group }}/{{ finding.candidate.version }}</code></td>
+            <td>
+              {% if finding.status == 'compatible' %}<span class="tag ok">可转换</span>
+              {% elif finding.status == 'incompatible' %}<span class="tag bad">不兼容</span>
+              {% elif finding.status == 'unverified' %}<span class="tag unknown">待核实</span>
+              {% else %}<span class="tag muted">未判定</span>{% endif %}
+            </td>
+            <td class="reason">{{ finding.reason }}</td>
+            <td class="num">
+              {% if finding.evidence_requests %}
+                {% for seq in finding.evidence_requests %}#{{ seq }}{% if not loop.last %}, {% endif %}{% endfor %}
+              {% else %}—{% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </section>
+
+    {% if report.notes %}
+    <section class="card">
+      <h2>过程说明</h2>
+      <ul class="notes">
+        {% for note in report.notes %}<li>{{ note }}</li>{% endfor %}
+      </ul>
+    </section>
+    {% endif %}
+
+    <section class="card">
+      <h2>请求记录（每次均占预算）</h2>
+      <table class="requests">
+        <thead>
+          <tr>
+            <th>次序</th>
+            <th>范围</th>
+            <th>对象</th>
+            <th>UID</th>
+            <th>回包</th>
+            <th>耗时</th>
+            <th>结果</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for record in report.requests %}
+          <tr>
+            <td class="num">#{{ record.seq }}</td>
+            <td>{{ {'batch': '首批整批', 'group': '分组复查', 'single': '单对象'}.get(record.scope, record.scope) }}</td>
+            <td class="num">
+              {% for idx in record.object_indexes %}#{{ idx }}{% if not loop.last %}, {% endif %}{% endfor %}
+            </td>
+            <td><code class="uid">{{ record.uid[:8] }}…</code></td>
+            <td>
+              {% if record.outcome == 'accepted' %}<span class="tag ok">Success</span>
+              {% elif record.outcome == 'rejected' %}<span class="tag bad">Failure</span>
+              {% elif record.outcome == 'invalid' %}<span class="tag unknown">无效</span>
+              {% else %}<span class="tag unknown">错误</span>{% endif %}
+              {% if record.status_code %} <span class="muted">HTTP {{ record.status_code }}</span>{% endif %}
+            </td>
+            <td class="num">{{ record.elapsed_ms }} ms</td>
+            <td class="reason">{{ record.reason }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </section>
+
+    <details class="card raw">
+      <summary>查看结构化结果（JSON）</summary>
+      <pre>{{ report_json }}</pre>
+    </details>
+  </main>
+</body>
+</html>
