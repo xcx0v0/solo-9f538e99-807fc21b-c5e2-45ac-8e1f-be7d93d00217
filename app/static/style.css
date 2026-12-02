@@ -208,6 +208,34 @@ button.ghost:hover { border-color: var(--accent); color: var(--accent); }
   margin-bottom: 20px;
 }
 
+.alert.ok {
+  background: var(--ok-bg);
+  border-color: #b7dfc4;
+  color: var(--ok);
+}
+
+.button-link {
+  display: inline-block;
+  text-decoration: none;
+  color: var(--ink);
+}
+
+.demo-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+}
+
+.attempts summary { cursor: pointer; color: var(--accent); }
+.attempts .requests { margin-top: 10px; font-size: 12.5px; }
+.attempts .requests th, .attempts .requests td { padding: 6px 8px; }
+
+tr.row-conflict, tr.row-no_receipt, tr.row-conversion_failed, tr.row-pending {
+  background: #fffdf5;
+}
+tr.row-deleted { background: #f7f8fa; }
+
 .rules ul, .notes { margin: 0; padding-left: 20px; }
 .rules li, .notes li { margin: 6px 0; }
 

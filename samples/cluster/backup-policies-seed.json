@@ -1,0 +1,144 @@
+[
+  {
+    "apiVersion": "backup.example.com/v1alpha1",
+    "kind": "BackupPolicy",
+    "metadata": {
+      "name": "nightly-db",
+      "namespace": "prod-data",
+      "uid": "0d1f5b1e-1111-4a01-9a10-000000000001",
+      "resourceVersion": "21001",
+      "generation": 1,
+      "annotations": {
+        "demo.platform.local/migrate-conflict": "2"
+      }
+    },
+    "spec": {
+      "schedule": {"cron": "0 2 * * *"},
+      "retention": {"days": 14},
+      "target": {"pvc": "backup-store"},
+      "selector": {"app": "postgres"}
+    }
+  },
+  {
+    "apiVersion": "backup.example.com/v1alpha1",
+    "kind": "BackupPolicy",
+    "metadata": {
+      "name": "weekly-archive",
+      "namespace": "prod-data",
+      "uid": "0d1f5b1e-1111-4a01-9a10-000000000002",
+      "resourceVersion": "21002",
+      "generation": 1
+    },
+    "spec": {
+      "schedule": {"cron": "0 3 * * 0"},
+      "retention": {"days": 90},
+      "target": {"pvc": "archive-store"},
+      "selector": {"app": "audit-log"}
+    }
+  },
+  {
+    "apiVersion": "backup.example.com/v1alpha1",
+    "kind": "BackupPolicy",
+    "metadata": {
+      "name": "tenant-config",
+      "namespace": "prod-tenant",
+      "uid": "0d1f5b1e-1111-4a01-9a10-000000000003",
+      "resourceVersion": "21003",
+      "generation": 1
+    },
+    "spec": {
+      "schedule": {"cron": "*/30 * * * *"},
+      "retention": {"days": 7},
+      "target": {"pvc": "tenant-store"},
+      "selector": {"app": "tenant-config"}
+    }
+  },
+  {
+    "apiVersion": "backup.example.com/v1alpha1",
+    "kind": "BackupPolicy",
+    "metadata": {
+      "name": "tenant-logs",
+      "namespace": "prod-tenant",
+      "uid": "0d1f5b1e-1111-4a01-9a10-000000000004",
+      "resourceVersion": "21004",
+      "generation": 1,
+      "annotations": {
+        "demo.platform.local/migrate-fail": "1"
+      }
+    },
+    "spec": {
+      "schedule": {"cron": "15 */2 * * *"},
+      "retention": {"days": 5},
+      "target": {"pvc": "tenant-logs-store"},
+      "selector": {"app": "tenant-logs"}
+    }
+  },
+  {
+    "apiVersion": "backup.example.com/v1alpha1",
+    "kind": "BackupPolicy",
+    "metadata": {
+      "name": "build-cache",
+      "namespace": "ci",
+      "uid": "0d1f5b1e-1111-4a01-9a10-000000000005",
+      "resourceVersion": "21005",
+      "generation": 1
+    },
+    "spec": {
+      "schedule": {"cron": "0 */6 * * *"},
+      "retention": {"days": 3},
+      "target": {"pvc": "ci-cache-store"},
+      "selector": {"app": "build-cache"}
+    }
+  },
+  {
+    "apiVersion": "backup.example.com/v1alpha1",
+    "kind": "BackupPolicy",
+    "metadata": {
+      "name": "release-snapshots",
+      "namespace": "ci",
+      "uid": "0d1f5b1e-1111-4a01-9a10-000000000006",
+      "resourceVersion": "21006",
+      "generation": 1
+    },
+    "spec": {
+      "schedule": {"cron": "30 1 * * *"},
+      "retention": {"days": 10},
+      "target": {"pvc": "release-store"},
+      "selector": {"app": "release-bot"}
+    }
+  },
+  {
+    "apiVersion": "backup.example.com/v1alpha1",
+    "kind": "BackupPolicy",
+    "metadata": {
+      "name": "infra-etcd",
+      "namespace": "ops",
+      "uid": "0d1f5b1e-1111-4a01-9a10-000000000007",
+      "resourceVersion": "21007",
+      "generation": 1
+    },
+    "spec": {
+      "schedule": {"cron": "0 0 * * *"},
+      "retention": {"days": 30},
+      "target": {"pvc": "etcd-backup"},
+      "selector": {"app": "etcd"}
+    }
+  },
+  {
+    "apiVersion": "backup.example.com/v1alpha1",
+    "kind": "BackupPolicy",
+    "metadata": {
+      "name": "edge-relay",
+      "namespace": "ops",
+      "uid": "0d1f5b1e-1111-4a01-9a10-000000000008",
+      "resourceVersion": "21008",
+      "generation": 1
+    },
+    "spec": {
+      "schedule": {"cron": "20 4 * * *"},
+      "retention": {"days": 21},
+      "target": {"pvc": "edge-relay-store"},
+      "selector": {"app": "edge-relay"}
+    }
+  }
+]

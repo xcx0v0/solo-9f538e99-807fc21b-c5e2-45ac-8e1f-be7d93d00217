@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Storage 版本迁移 · CRD 运维</title>
+  <link rel="stylesheet" href="{{ url_for('static', path='/style.css') }}">
+</head>
+<body>
+  <main class="page">
+    <header class="masthead">
+      <div>
+        <p class="eyebrow">平台组 · Kubernetes CRD 存储版本清退</p>
+        <h1>BackupPolicy Storage 版本迁移</h1>
+        <p class="lede">
+          CRD 的 storage 版本已切到 <code>{{ crd_group }}/{{ storage_version }}</code>，
+          本页按清单中的 UID 逐项把仍以旧版 <code>{{ old_version }}</code> 编码的对象经
+          Kubernetes API 条件写回当前 storage 版本；全部原 UID 确认写入或删除后，才从
+          <code>status.storedVersions</code> 移除旧版。
+        </p>
+      </div>
+      <a class="back" href="/">← 返回转换预检</a>
+    </header>
+
+    {% if error %}
+    <div class="alert" role="alert"><strong>迁移中止：</strong>{{ error }}</div>
+    {% endif %}
+    {% if flash %}
+    <div class="alert ok" role="alert">{{ flash }}</div>
+    {% endif %}
+
+    <section class="card">
+      <h2>本轮固定参数</h2>
+      <dl class="batch-meta">
+        <div><dt>CRD</dt><dd><code>{{ crd_name }}</code></dd></div>
+        <div><dt>CRD UID</dt><dd><code>{{ crd_uid }}</code></dd></div>
+        <div><dt>Storage 版本</dt><dd><code>backup.example.com/{{ storage_version }}</code></dd></div>
+        <div><dt>待清退版本</dt><dd><code>backup.example.com/{{ old_version }}</code></dd></div>
+        <div><dt>Kubernetes API</dt><dd><code>{{ kubeapi_base_url }}</code></dd></div>
+        <div><dt>转换 Webhook</dt><dd><code>{{ webhook_url }}</code></dd></div>
+        <div class="wide"><dt>状态文件</dt><dd><code>{{ state_path }}</code>（服务重启后续跑，已记录成功的写回自动跳过）</dd></div>
+      </dl>
+      <div class="actions" style="margin-top:16px">
+        <form method="post" action="/migration/run">
+          <button type="submit" class="primary" id="run-button">
+            {% if state and state.run_count %}启动第 {{ state.run_count + 1 }} 轮（续跑）{% else %}启动迁移{% endif %}
+          </button>
+        </form>
+        <form method="post" action="/migration/reset" onsubmit="return confirm('确认重置样例集群并清空本地迁移状态？');">
+          <button type="submit" class="ghost">重置演示数据</button>
+        </form>
+        <a class="ghost button-link" href="/api/migration/state" target="_blank">查看状态 JSON</a>
+      </div>
+    </section>
+
+    {% if snapshot %}
+    <section class="card">
+      <h2>样例集群当前状态</h2>
+      <p class="hint" style="margin-top:0">
+        CRD <code>status.storedVersions</code> =
+        <strong id="stored-versions">[{{ snapshot.storedVersions | join(', ') }}]</strong>
+        · 共 {{ snapshot.objects | length }} 个对象
+      </p>
+      <table class="objects">
+        <thead>
+          <tr><th>命名空间</th><th>名称</th><th>UID</th><th>实际存储版本</th><th>resourceVersion</th></tr>
+        </thead>
+        <tbody>
+          {% for obj in snapshot.objects %}
+          <tr>
+            <td>{{ obj.namespace }}</td>
+            <td class="name">{{ obj.name }}</td>
+            <td><code class="uid">{{ obj.uid[:13] }}…</code></td>
+            <td>
+              {% if obj.storedVersion == storage_version %}<span class="tag ok">{{ obj.storedVersion }}</span>
+              {% else %}<span class="tag unknown">{{ obj.storedVersion }}</span>{% endif %}
+            </td>
+            <td class="num">{{ obj.resourceVersion }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </section>
+    {% endif %}
+
+    {% if state %}
+    <section class="summary" aria-label="迁移汇总">
+      <div class="stat ok">
+        <span class="stat-value">{{ state.summary().get('written', 0) }}</span>
+        <span class="stat-label">已写回</span>
+      </div>
+      <div class="stat neutral">
+        <span class="stat-value">{{ state.summary().get('deleted', 0) }}</span>
+        <span class="stat-label">原 UID 已删除</span>
+      </div>
+      <div class="stat unknown">
+        <span class="stat-value">{{ state.summary().get('conflict', 0) + state.summary().get('no_receipt', 0) + state.summary().get('conversion_failed', 0) + state.summary().get('pending', 0) }}</span>
+        <span class="stat-label">待续跑（冲突/无回执）</span>
+      </div>
+      <div class="stat neutral">
+        <span class="stat-value">{{ state.run_count }}</span>
+        <span class="stat-label">已执行轮次</span>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>清退门禁</h2>
+      {% if state.stored_version_removed %}
+      <p><span class="tag ok">旧版已移除</span>
+        <code>storedVersions</code>：[{{ state.stored_versions_before | join(', ') }}]
+        → <strong>[{{ state.stored_versions_after | join(', ') }}]</strong>
+      </p>
+      {% else %}
+      <p><span class="tag unknown">旧版保留中</span>
+        只有全部 {{ state.items | length }} 个原 UID 都确认写入或删除后，才会移除
+        <code>{{ old_version }}</code>。当前 storedVersions =
+        [{{ state.stored_versions_before | join(', ') }}]
+      </p>
+      {% endif %}
+    </section>
+
+    <section class="card">
+      <h2>逐项结果（按 UID 跟踪）</h2>
+      <table class="objects">
+        <thead>
+          <tr>
+            <th>资源</th><th>原 UID</th><th>状态</th><th>原因</th>
+            <th>最新 RV</th><th>写回 RV</th><th>尝试</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in state.items %}
+          <tr class="row-{{ item.status }}">
+            <td>
+              <span class="kind">BackupPolicy</span>
+              <span class="name">{{ item.namespace }}/{{ item.name }}</span>
+            </td>
+            <td><code class="uid">{{ item.uid[:13] }}…</code></td>
+            <td>
+              {% if item.status == 'written' %}<span class="tag ok">已写回</span>
+              {% elif item.status == 'deleted' %}<span class="tag muted">原 UID 已删除</span>
+              {% elif item.status == 'conflict' %}<span class="tag unknown">冲突待续跑</span>
+              {% elif item.status == 'no_receipt' %}<span class="tag unknown">无回执待续跑</span>
+              {% elif item.status == 'conversion_failed' %}<span class="tag unknown">转换失败待续跑</span>
+              {% else %}<span class="tag muted">{{ item.status }}</span>{% endif %}
+            </td>
+            <td class="reason">{{ item.reason or '—' }}</td>
+            <td class="num">{{ item.last_resource_version or '—' }}</td>
+            <td class="num">{{ item.written_resource_version or '—' }}</td>
+            <td>
+              <details class="attempts">
+                <summary>{{ item.attempts | length }} 次</summary>
+                <table class="requests">
+                  <thead><tr><th>#</th><th>结果</th><th>HTTP</th><th>发送 RV</th><th>收到 RV</th><th>耗时</th><th>原因</th></tr></thead>
+                  <tbody>
+                  {% for attempt in item.attempts %}
+                    <tr>
+                      <td class="num">{{ attempt.seq }}</td>
+                      <td>{{ attempt.outcome }}</td>
+                      <td class="num">{{ attempt.http_status or '—' }}</td>
+                      <td class="num">{{ attempt.sent_resource_version or '—' }}</td>
+                      <td class="num">{{ attempt.received_resource_version or '—' }}</td>
+                      <td class="num">{{ attempt.elapsed_ms }} ms</td>
+                      <td class="reason">{{ attempt.reason }}</td>
+                    </tr>
+                  {% endfor %}
+                  </tbody>
+                </table>
+              </details>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </section>
+
+    <section class="card">
+      <h2>演示操作（并发编辑 / 同名重建）</h2>
+      <p class="hint" style="margin-top:0">
+        样例数据已内置：<code>prod-data/nightly-db</code> 前 2 次写回返回 409（模拟控制器并发修改），
+        <code>prod-tenant/tenant-logs</code> 第 1 次写回返回 500（模拟无成功回执）。
+        也可手动触发下面的场景。
+      </p>
+      <div class="demo-actions">
+        <button type="button" class="ghost demo-btn"
+                data-url="/api/demo/namespaces/prod-data/backuppolicies/weekly-archive/controller-edit"
+                data-payload='{"controllerNote": "reconciled-by-demo"}'>模拟控制器编辑 weekly-archive</button>
+        <button type="button" class="ghost demo-btn"
+                data-url="/api/demo/namespaces/ops/backuppolicies/infra-etcd/recreate">同名重建 infra-etcd</button>
+        <span class="actions-note" id="demo-status"></span>
+      </div>
+    </section>
+
+    {% if state.notes %}
+    <section class="card">
+      <h2>过程说明</h2>
+      <ul class="notes">
+        {% for note in state.notes %}<li>{{ note }}</li>{% endfor %}
+      </ul>
+    </section>
+    {% endif %}
+
+    <details class="card raw">
+      <summary>查看持久化状态（JSON）</summary>
+      <pre>{{ state.as_dict() | tojson }}</pre>
+    </details>
+    {% else %}
+    <section class="card">
+      <h2>尚未开始</h2>
+      <p class="hint" style="margin:0">点击“启动迁移”后，将从样例 Kubernetes API 读取 CRD 与各命名空间的 BackupPolicy 清单。</p>
+    </section>
+    {% endif %}
+  </main>
+
+  <script>
+    document.querySelectorAll('.demo-btn').forEach(function (button) {
+      button.addEventListener('click', async function () {
+        const status = document.getElementById('demo-status');
+        status.textContent = '正在调用样例 API…';
+        try {
+          const resp = await fetch(button.dataset.url, {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: button.dataset.payload || '{}'
+          });
+          const body = await resp.json();
+          if (!resp.ok) throw new Error(body.error || ('HTTP ' + resp.status));
+          status.textContent = '操作成功，刷新页面可看到新的 resourceVersion / UID';
+        } catch (err) {
+          status.textContent = '操作失败：' + err.message;
+        }
+      });
+    });
+    const runButton = document.getElementById('run-button');
+    if (runButton) {
+      runButton.closest('form').addEventListener('submit', function () {
+        runButton.disabled = true;
+        runButton.textContent = '迁移进行中，请稍候…';
+      });
+    }
+  </script>
+</body>
+</html>

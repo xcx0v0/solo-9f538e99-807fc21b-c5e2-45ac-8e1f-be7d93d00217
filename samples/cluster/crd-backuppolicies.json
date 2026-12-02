@@ -1,0 +1,47 @@
+{
+  "apiVersion": "apiextensions.k8s.io/v1",
+  "kind": "CustomResourceDefinition",
+  "metadata": {
+    "name": "backuppolicies.backup.example.com",
+    "uid": "4f8c2a1e-7d3b-4e29-9f05-aa6f1b2c8d40",
+    "resourceVersion": "12001",
+    "generation": 4
+  },
+  "spec": {
+    "group": "backup.example.com",
+    "scope": "Namespaced",
+    "names": {
+      "plural": "backuppolicies",
+      "singular": "backuppolicy",
+      "kind": "BackupPolicy",
+      "listKind": "BackupPolicyList"
+    },
+    "versions": [
+      {
+        "name": "v1alpha1",
+        "served": true,
+        "storage": false
+      },
+      {
+        "name": "v2",
+        "served": true,
+        "storage": true
+      }
+    ]
+  },
+  "status": {
+    "storedVersions": ["v1alpha1", "v2"],
+    "acceptedNames": {
+      "plural": "backuppolicies",
+      "kind": "BackupPolicy"
+    },
+    "conditions": [
+      {
+        "type": "Established",
+        "status": "True",
+        "reason": "InitialNamesAccepted",
+        "message": "the initial names have been accepted"
+      }
+    ]
+  }
+}
